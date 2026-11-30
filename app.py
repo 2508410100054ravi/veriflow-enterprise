@@ -125,7 +125,7 @@ elif menu == "🔍 Verify News Engine":
                     t_words = get_important_words(art['title'])
                     match_per = len(input_words.intersection(t_words)) / max(len(input_words), 1)
                     seq_sim = difflib.SequenceMatcher(None, news_input.lower(), art['title'].lower()).ratio()
-                    if match_per >= 0.20 or seq_sim >= 0.35:
+                    if match_per >= 0.10 or seq_sim >= 0.20:
                         matched.append(art)
                 
                 status = "Verified" if matched else "Fake"
