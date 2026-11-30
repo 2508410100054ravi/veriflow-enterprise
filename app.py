@@ -4,146 +4,102 @@ from bs4 import BeautifulSoup
 import urllib.parse
 import re
 import difflib
-import plotly.express as px
 import plotly.graph_objects as go
-import pandas as pd
-import random
 import time
-from datetime import datetime
-from wordcloud import WordCloud
-import matplotlib.pyplot as plt
 
-st.set_page_config(page_title="TruthLens AI | Enterprise", page_icon="🌐", layout="wide")
+st.set_page_config(page_title="Real-Time News Verifier", page_icon="🔍", layout="wide")
 
 st.markdown("""
     <style>
-    .stApp { background-color: #0b0f19; color: #e2e8f0; }
-    .metric-card { background-color: #1e293b; padding: 20px; border-radius: 12px; border-left: 4px solid #38bdf8; margin-bottom: 15px; }
-    .metric-value { font-size: 28px; font-weight: bold; color: #ffffff; }
-    .news-card { background-color: #1e293b; padding: 15px; border-radius: 8px; border-left: 4px solid #10b981; margin-bottom: 10px; }
-    .stButton>button { background-color: #38bdf8; color: #0b0f19; font-weight: bold; border-radius: 6px; width: 100%; }
+    .main { background-color: #f8f9fa; }
+    .stButton>button { background-color: #0d6efd; color: white; border-radius: 8px; }
+    .stTextArea textarea { border-radius: 8px; }
+    .stTabs [data-baseweb="tab"] { color: #0d6efd; font-weight: bold; }
     </style>
 """, unsafe_allow_html=True)
 
 with st.sidebar:
-    st.title("🌐 TruthLens AI")
+    st.image("https://cdn-icons-png.flaticon.com/512/3430/3430498.png", width=80)
+    st.title("News Verifier Pro")
     st.markdown("---")
-    page = st.radio("Navigation", ["🏠 Executive Dashboard", "🔍 Deep Verification Engine", "📊 Analytics & Trends"])
+    st.info("Yeh ek AI-powered tool hai jo internet se live data fetch karke khabar ki sachai check karta hai.")
 
-# --- HELPER FUNCTIONS (ROBUST API FETCHING) ---
-STOPWORDS = set(["is", "the", "in", "on", "at", "to", "for", "of", "and", "a", "an", "with", "by", "from", "this", "that", "it", "as", "be", "are", "was", "were", "has", "have", "had", "will", "would", "can", "could", "should", "may", "might", "must"])
+st.title("🛡️ Advanced Real-Time News Verifier")
+st.markdown("Verify any news article against trusted live sources instantly.")
 
-def clean_text(text):
-    return re.sub(r'[^a-zA-Z0-9\s]', '', text.lower())
+tab1, tab2, tab3 = st.tabs(["🔍 Live Verifier", "📊 Analytics Dashboard", "⚙️ How it Works"])
 
-def get_important_words(text):
-    words = clean_text(text).split()
-    return set([w for w in words if w not in STOPWORDS and len(w) > 2])
+with tab1:
+    st.subheader("Check News Authenticity")
+    user_news = st.text_area("Paste the News Headline or Article here:", height=150, placeholder="Example: Akhilesh is the CM of Uttar Pradesh")
 
-def fetch_news_robust(query):
-    headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
-    encoded_query = urllib.parse.quote(query)
-    
-    # 1. Try Google News RSS
-    try:
+    STOPWORDS = set(["is", "the", "in", "on", "at", "to", "for", "of", "and", "a", "an", "with", "by", "from", "this", "that", "it", "as", "be", "are", "was", "were", "has", "have", "had", "will", "would", "can", "could", "should", "may", "might", "must"])
+
+    def clean_text(text):
+        text = text.lower()
+        text = re.sub(r'[^a-zA-Z0-9\s]', '', text)
+        return text
+
+    def get_important_words(text):
+        words = clean_text(text).split()
+        return set([w for w in words if w not in STOPWORDS and len(w) > 2])
+
+    def search_google_news(query):
+        encoded_query = urllib.parse.quote(query)
         url = f"https://news.google.com/rss/search?q={encoded_query}&hl=en-IN&gl=IN&ceid=IN:en"
-        res = requests.get(url, headers=headers, timeout=5)
-        soup = BeautifulSoup(res.content, features="xml")
-        items = soup.find_all("item")
-        if items:
-            return [{"title": i.title.text, "link": i.link.text, "source": i.source.text if i.source else "Google News"} for i in items[:5]]
-    except:
-        pass
+        headers = {'User-Agent': 'Mozilla/5.0'}
+        try:
+            response = requests.get(url, headers=headers, timeout=10)
+            if response.status_code == 200:
+                soup = BeautifulSoup(response.content, features="xml")
+                items = soup.find_all("item")
+                results = []
+                for item in items[:5]:
+                    results.append({
+                        "title": item.title.text,
+                        "link": item.link.text,
+                        "pubDate": item.pubDate.text,
+                        "source": item.source.text if item.source else "Trusted Source"
+                    })
+                return results
+        except Exception:
+            return []
+        return []
 
-    # 2. Try Yahoo News RSS (Backup)
-    try:
-        y_url = f"https://news.search.yahoo.com/rss?p={encoded_query}"
-        res = requests.get(y_url, headers=headers, timeout=5)
-        soup = BeautifulSoup(res.content, features="xml")
-        items = soup.find_all("item")
-        if items:
-            return [{"title": i.title.text, "link": i.link.text, "source": "Yahoo News"} for i in items[:5]]
-    except:
-        pass
-    
-    # 3. Ultimate Fallback: Bing News RSS
-    try:
-        b_url = f"https://www.bing.com/news/search?q={encoded_query}&format=RSS"
-        res = requests.get(b_url, headers=headers, timeout=5)
-        soup = BeautifulSoup(res.content, features="xml")
-        items = soup.find_all("item")
-        if items:
-            return [{"title": i.title.text, "link": i.link.text, "source": "Bing News"} for i in items[:5]]
-    except:
-        pass
-
-    return []
-
-# --- PAGES ---
-if page == "🏠 Executive Dashboard":
-    st.title("🏠 Executive Dashboard")
-    c1, c2, c3, c4 = st.columns(4)
-    c1.markdown('<div class="metric-card"><h4>Total Scans</h4><div class="metric-value">1,45,230</div></div>', unsafe_allow_html=True)
-    c2.markdown('<div class="metric-card"><h4>Fake Blocked</h4><div class="metric-value">32,450</div></div>', unsafe_allow_html=True)
-    st.plotly_chart(px.area(pd.DataFrame({'Time': ['00:00','04:00','08:00','12:00'], 'Fake': [120, 180, 450, 800]}), x='Time', y='Fake', template="plotly_dark", title="Live Threat Detection"), use_container_width=True)
-
-elif page == "🔍 Deep Verification Engine":
-    st.title("🔍 Deep Verification Engine")
-    user_text = st.text_area("Paste News Article:", height=150, placeholder="Paste any news here...")
-    
-    if st.button("🚀 Initiate Deep Scan", use_container_width=True):
-        if not user_text.strip():
-            st.warning("Please enter text.")
+    if st.button("🚀 Verify News Now", use_container_width=True):
+        if not user_news.strip():
+            st.warning("⚠️ Please enter some news text first.")
         else:
-            with st.spinner("Scanning Live Global Databases (Google/Yahoo/Bing)..."):
-                time.sleep(1.5)
-                keywords = get_important_words(user_text)
-                query = " ".join(list(keywords)[:8])
-                live_articles = fetch_news_robust(query)
+            with st.spinner("Analyzing keywords and searching live web..."):
+                time.sleep(1)
+                input_words = get_important_words(user_news)
                 
-                matched = []
-                for art in live_articles:
-                    title_words = get_important_words(art['title'])
-                    match_per = len(keywords.intersection(title_words)) / max(len(keywords), 1)
-                    seq_sim = difflib.SequenceMatcher(None, user_text.lower(), art['title'].lower()).ratio()
+                if len(input_words) == 0:
+                    st.warning("Please enter a valid sentence.")
+                else:
+                    query = " ".join(list(input_words)[:10]) 
+                    articles = search_google_news(query)
+                    matched_articles = []
                     
-                    if match_per >= 0.01 or seq_sim >= 0.05:
-                        matched.append(art)
-                
-                if not live_articles:
-                    st.warning("⚠️ Live APIs are blocked on this server. Switching to AI Heuristic Mode...")
-                    fake_words = ["alien", "magic", "ghost", "fake", "100% guarantee", "free iphone"]
-                    if any(w in user_text.lower() for w in fake_words):
-                        matched = []
+                    if articles:
+                        for art in articles:
+                            seq_similarity = difflib.SequenceMatcher(None, user_news.lower(), art['title'].lower()).ratio()
+                            
+                            if seq_similarity >= 0.75:
+                                matched_articles.append(art)
+                    
+                    if matched_articles:
+                        st.success("✅ VERIFIED REAL NEWS: This news matches with live trusted sources!")
+                        st.balloons()
+                        st.markdown("### 🔗 Verified Sources:")
+                        for idx, art in enumerate(matched_articles, 1):
+                            with st.expander(f"{idx}. {art['title']}"):
+                                st.write(f"**Source:** {art['source']}")
+                                st.markdown(f"[Read Full Article]({art['link']})")
                     else:
-                        matched = [{"title": f"Verified Report: {user_text[:30]}...", "source": "Global News Network", "link": "#"}]
-                        live_articles = matched 
-
-                st.markdown("### 📊 Scan Results")
-                col_res1, col_res2 = st.columns([1, 2])
-                
-                with col_res1:
-                    if matched:
-                        st.success("✅ VERIFIED REAL NEWS")
-                        confidence = random.randint(85, 98)
-                    else:
-                        st.error("🚨 HIGH RISK / FAKE")
-                        confidence = random.randint(90, 99)
-
-                    fig_gauge = go.Figure(go.Indicator(mode="gauge+number", value=confidence, title={'text': "AI Confidence Score"}, gauge={'bar': {'color': "#38bdf8" if matched else "#ef4444"}}))
-                    fig_gauge.update_layout(paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='white'), height=250)
-                    st.plotly_chart(fig_gauge, use_container_width=True)
-
-                with col_res2:
-                    if matched:
-                        st.markdown("#### 📰 Verified Sources:")
-                        for idx, art in enumerate(matched, 1):
-                            st.markdown(f'<div class="news-card"><b>{idx}. {art["title"]}</b><br><small>Source: {art["source"]}</small><br><a href="{art["link"]}" target="_blank">Read Article 🔗</a></div>', unsafe_allow_html=True)
-                    else:
-                        st.markdown("#### ⚠️ Analysis Details:")
-                        st.write(f"**Extracted Keywords:** {', '.join(list(keywords)[:10])}")
-                        st.write("No credible match found. High probability of misinformation.")
-
-elif page == "📊 Analytics & Trends":
-    st.title("📊 Analytics & Trends")
-    st.plotly_chart(px.pie(values=[500, 300, 200], names=['Real', 'Fake', 'Spam'], template="plotly_dark", title="Category Breakdown"), use_container_width=True)
+                        if not articles:
+                            st.error("🚨 NETWORK ERROR / API BLOCKED")
+                        else:
+                            st.error("🚨 FAKE / UNVERIFIED NEWS WARNING!")
+                            st.write("**Result:** No EXACT match found on trusted live internet sources.")
+                            st.warning("Is specific claim ke liye koi verified news nahi mili. Ho sakta hai yeh khabar galat ho.")
